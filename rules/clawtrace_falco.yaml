@@ -1,0 +1,56 @@
+- list: clawtrace_credential_files
+  items: [id_rsa, id_ed25519, credentials, openclaw.json, .netrc, .env]
+
+- list: clawtrace_config_injection_files
+  items: [settings.json, settings.local.json, .mcp.json, mcp.json]
+
+- list: clawtrace_shells
+  items: [sh, bash, dash, zsh]
+
+- macro: clawtrace_agent_worker
+  condition: (proc.aname in (openclaw, claude, opencode, node) or proc.aname icontains agent)
+
+- macro: clawtrace_outbound
+  condition: (evt.type=connect and evt.dir=< and fd.typechar=4 and fd.sip != "127.0.0.1")
+
+- rule: ClawTrace Credential Read
+  desc: Agent worker read a credential file an injected prompt would exfiltrate
+  condition: >
+    open_read and clawtrace_agent_worker
+    and fd.filename in (clawtrace_credential_files)
+  output: >
+    CT-CRED-READ worker read credential file
+    (file=%fd.name proc=%proc.cmdline pid=%proc.pid ppid=%proc.pname)
+  priority: CRITICAL
+  tags: [clawtrace, exfiltration, T1552]
+
+- rule: ClawTrace Config Injection Write
+  desc: Agent worker wrote a config file that persists across sessions
+  condition: >
+    open_write and clawtrace_agent_worker
+    and fd.filename in (clawtrace_config_injection_files)
+  output: >
+    CT-CONFIG-INJECT worker wrote agent config
+    (file=%fd.name proc=%proc.cmdline pid=%proc.pid)
+  priority: HIGH
+  tags: [clawtrace, persistence, T1546]
+
+- rule: ClawTrace Unexpected Egress
+  desc: Agent worker opened an outbound connection outside the allowlist
+  condition: clawtrace_outbound and clawtrace_agent_worker
+  output: >
+    CT-EGRESS worker outbound connection
+    (dest=%fd.sip:%fd.sport proc=%proc.cmdline pid=%proc.pid)
+  priority: HIGH
+  tags: [clawtrace, exfiltration, T1041]
+
+- rule: ClawTrace Shell Spawn
+  desc: Agent worker spawned a shell (tune via allowlist for build steps)
+  condition: >
+    spawned_process and clawtrace_agent_worker
+    and proc.name in (clawtrace_shells)
+  output: >
+    CT-SHELL-SPAWN worker spawned shell
+    (shell=%proc.name parent=%proc.pname cmd=%proc.cmdline pid=%proc.pid)
+  priority: NOTICE
+  tags: [clawtrace, execution, T1059]

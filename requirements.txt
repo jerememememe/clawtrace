@@ -1,0 +1,13 @@
+# ClawTrace detection core + strace collector: ZERO runtime dependencies.
+# Python 3.8+ standard library only. That is deliberate — the sensor must run
+# anywhere a worker runs, including minimal containers.
+#
+# System dependency for the portable collector:
+#   strace        (apt install strace)        -- ptrace-based sensor
+#
+# Production sensor (separate, for a privileged VM):
+#   falco                                       -- rules/clawtrace_falco.yaml
+#   clang, libbpf, kernel BTF                    -- ebpf/clawtrace.bpf.c
+#
+# Dev only:
+#   (none — tests use unittest from the stdlib)
